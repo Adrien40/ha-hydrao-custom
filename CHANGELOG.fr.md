@@ -5,7 +5,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [1.1.0] — 2026-10-05
 
-💧💧💧💧💧💧💧💧💧💧
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
 
 Cette version rend l'intégration plus fiable et plus précise : durées calculées à partir du compteur de l'appareil, totaux cumulés conservés dans un fichier dédié, deux nouveaux capteurs de diagnostic, et une suite de plus de 500 tests.
 
@@ -42,13 +42,13 @@ Cette version rend l'intégration plus fiable et plus précise : durées calcul�
 ### 📚 Documentation
 - `README.md` / `README.fr.md` : badges, version minimale de Home Assistant, sections *Mise à jour des données*, *Cas d'usage*, *Exemples d'automatisations*, *Limites connues* et *Désinstallation*, nouveaux capteurs et dépannage de la température.
 
-💧💧💧💧💧💧💧💧💧💧
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
 
 ## [1.0.0] — 2026-08-28
 
-💧💧💧💧💧💧💧💧💧💧
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
 
 ### ✨ Nouveautés
 - Première version stable.
 
-💧💧💧💧💧💧💧💧💧💧
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿

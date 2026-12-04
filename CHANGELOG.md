@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.1.0] — 2026-10-05
 
-💧💧💧💧💧💧💧💧💧💧
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
 
 This release makes the integration more reliable and more accurate: durations computed from the device's own counter, cumulative totals kept in a dedicated file, two new diagnostic sensors, and a test suite of over 500 tests.
 
@@ -42,13 +42,13 @@ This release makes the integration more reliable and more accurate: durations co
 ### 📚 Documentation
 - `README.md` / `README.fr.md`: badges, minimum Home Assistant version, new *How Data Is Updated*, *Use Cases*, *Automation Examples*, *Known Limitations* and *Removal* sections, new sensors and temperature troubleshooting.
 
-💧💧💧💧💧💧💧💧💧💧
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
 
 ## [1.0.0] — 2026-08-28
 
-💧💧💧💧💧💧💧💧💧💧
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
 
 ### ✨ New features
 - First stable release.
 
-💧💧💧💧💧💧💧💧💧💧
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
