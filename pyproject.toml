@@ -26,3 +26,12 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["custom_components/hydrao_custom"]
+
+[[tool.mypy.overrides]]
+module = ["bleak.*", "bleak_retry_connector.*"]
+ignore_missing_imports = true
