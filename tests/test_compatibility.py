@@ -35,9 +35,9 @@ def test_tests_run_on_the_declared_minimum_release_series(declared_minimum):
 
 
 def test_the_test_requirements_pin_the_declared_minimum(declared_minimum):
-    """requirements-test.txt documents which Home Assistant it targets in its
+    """requirements_test.txt documents which Home Assistant it targets in its
     comments; the plugin it pins must be the one built for that release."""
-    text = (ROOT / "requirements-test.txt").read_text()
+    text = (ROOT / "requirements_test.txt").read_text()
 
     assert re.search(r"^pytest-homeassistant-custom-component==\S+", text, re.MULTILINE)
     assert f"Home Assistant {declared_minimum.rsplit('.', 1)[0]}" in text

@@ -7,6 +7,7 @@ rules that can be checked mechanically - so it cannot silently drift."""
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -231,10 +232,11 @@ def test_test_coverage_status_matches_the_ci_threshold(rules):
 
 
 def test_coverage_is_measured_on_the_integration_with_branches():
-    config = (ROOT / ".coveragerc").read_text()
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    cov_run = config["tool"]["coverage"]["run"]
 
-    assert "source = custom_components/hydrao_custom" in config
-    assert "branch = True" in config
+    assert cov_run["source"] == ["custom_components/hydrao_custom"]
+    assert cov_run["branch"] is True
 
 
 def test_strict_typing_status_matches_the_typing_workflow(rules):

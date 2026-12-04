@@ -159,7 +159,7 @@ rules:
     comment: >-
       Every module of the integration is covered at 100% (lines and
       branches), well above the 95% the rule asks for, and the Tests workflow
-      fails the build below 100% (see .coveragerc). The BLE layer is tested
+      fails the build below 100% (see pyproject.toml). The BLE layer is tested
       with a scripted fake client (tests/helpers.py), so connection cycles,
       config writes, the "new shower" reboot and the background loop run
       without any radio; entities and services are driven through Home

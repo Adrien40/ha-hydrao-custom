@@ -3,7 +3,7 @@
 # Needs Python 3.14 (what Home Assistant 2026.5 requires). Install into a
 # virtualenv, e.g.:
 #   python3.14 -m venv .venv
-#   .venv/bin/pip install -r requirements-test.txt
+#   .venv/bin/pip install -r requirements_test.txt
 #   .venv/bin/python -m pytest tests/ -v
 #
 # The Home Assistant version tested is the one pinned by
