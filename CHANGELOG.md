@@ -1,6 +1,9 @@
 # Hydrao Custom - Changelog
 
-## 1.1.0
+All notable changes to this project are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [1.1.0] — 2026-10-05
 
 💧💧💧💧💧💧💧💧💧💧
 
@@ -41,7 +44,7 @@ This release makes the integration more reliable and more accurate: durations co
 
 💧💧💧💧💧💧💧💧💧💧
 
-## 1.0.0
+## [1.0.0] — 2026-08-28
 
 💧💧💧💧💧💧💧💧💧💧
 

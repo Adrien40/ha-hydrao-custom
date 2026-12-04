@@ -1,6 +1,9 @@
 # Hydrao Custom - Journal des modifications
 
-## 1.1.0
+Toutes les modifications notables du projet sont documentées dans ce fichier.
+Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
+
+## [1.1.0] — 2026-10-05
 
 💧💧💧💧💧💧💧💧💧💧
 
@@ -41,7 +44,7 @@ Cette version rend l'intégration plus fiable et plus précise : durées calcul�
 
 💧💧💧💧💧💧💧💧💧💧
 
-## 1.0.0
+## [1.0.0] — 2026-08-28
 
 💧💧💧💧💧💧💧💧💧💧
 
