@@ -1,9 +1,10 @@
 [![English](https://img.shields.io/badge/Language-English-red)](README.md) [![Français](https://img.shields.io/badge/Langue-Fran%C3%A7ais-blue)](#)
 
 # Hydrao Custom pour Home Assistant 🚿
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-00BCD4.svg)](https://github.com/hacs/integration)
+[![CodeQL](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/codeql.yaml/badge.svg)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/codeql.yaml)
 [![GitHub Release](https://img.shields.io/github/v/release/Adrien40/ha-hydrao-custom)](https://github.com/Adrien40/ha-hydrao-custom/releases)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/Licence-GPLv3-blue.svg)](LICENSE)
 [![Tests](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/tests.yaml?branch=main&label=tests)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/tests.yaml)
 [![HACS](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/hacs.yaml?branch=main&label=hacs)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/hacs.yaml)
 [![Hassfest](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/hassfest.yaml?branch=main&label=hassfest)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/hassfest.yaml)
@@ -100,6 +101,8 @@ Cette intégration exploite directement le protocole BLE de votre Hydrao pour un
 ### 🚀 Installation
 
 #### Via HACS (Recommandé)
+
+[![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Adrien40&repository=ha-hydrao-custom&category=integration)
 Ce dépôt n'étant pas (encore) dans la liste officielle par défaut, vous devez l'ajouter en tant que dépôt personnalisé.
 
 1. Ouvrez **HACS** dans votre Home Assistant.
