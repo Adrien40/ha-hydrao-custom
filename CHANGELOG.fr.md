@@ -39,7 +39,7 @@ Cette version rend l'intégration plus fiable et plus précise : durées calcul�
 - Les durées sont maintenant calculées en secondes à partir du compteur de l'appareil (1/50 s) et affichées en minutes ; les valeurs restaurées d'avant la mise à jour sont converties automatiquement.
 - Le temps de confort est calculé par interpolation au moment où la température franchit le seuil, au lieu de compter l'intervalle entier d'un seul côté.
 - Le capteur **Signal Bluetooth** est désactivé par défaut (à activer pour vérifier la portée) et limité à une mise à jour par seconde.
-- Les capteurs de volume par douche passent en `total_increasing` et le débit reçoit sa classe d'appareil. Pour les statistiques long terme, utiliser les capteurs **Cumul Total**.
+- Les capteurs de volume par douche passent en `total_increasing` et le débit reçoit sa classe d'appareil. Pour les statistiques long terme, utiliser les capteurs **Cumulé**.
 
 ### 🐛 Corrections
 - Les **totaux cumulés** (volume perdu et volume confort) sont désormais enregistrés dans leur propre fichier `.storage` : ils ne dépendent plus de l'état des entités. Migration automatique depuis la 1.0.0 ; le fichier est supprimé avec l'appareil.

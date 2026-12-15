@@ -126,7 +126,7 @@ Copy the `custom_components/hydrao_custom` folder into the `custom_components` f
 | ⏱️ **Shower Duration** | s (displayed in min) | Raw duration of the current shower. |
 | ⏱️ **Comfort Shower Duration** | s (displayed in min) | Time spent in the comfort zone. |
 | ❄️ **Cold Water Shower Duration** | s (displayed in min) | Time spent below the comfort temperature, for the current shower. Diagnostic sensor, disabled by default. |
-| ⏳ **Time to Comfort Temperature** | s (displayed in min) | Time elapsed before the comfort temperature was first reached. The value stays fixed once reached, even if the water cools down again later. Unavailable until it is reached, or if the water was already warm when the connection was made. Diagnostic sensor, disabled by default. |
+| ⏳ **Time to Comfort Temperature** | s (displayed in min) | Time elapsed before the comfort temperature was first reached. The value stays fixed once reached, even if the water cools down again later. Unknown until it is reached, or if the water was already warm when the connection was made. Diagnostic sensor, disabled by default. |
 | 🌡️ **Temperature** | °C | Water temperature measured live. |
 | 🚿 **Shower Volume** | L | Raw volume of the current shower. |
 | 💧 **Comfort Shower Volume** | L | Volume used once the comfort temperature is reached, for the current shower. |
@@ -171,7 +171,7 @@ The integration does **not poll** the device. It listens passively for the Hydra
 * **Water stops:** the connection ends. **Flow Rate** drops to 0, **Bluetooth Status** returns to *Water Off*, and the other sensors keep the values of the last shower.
 * **New shower:** counters restart once the device has been silent for longer than the **Maximum Soaping Time**, when you press **Shower Ended**, or when **Comfort Mode Sync** resets them.
 * **Settings you change** (thresholds, colors, soaping time) are queued and written at the next connection, so they show in **Pending Configuration** until the next shower.
-* The **Bluetooth Signal** sensor updates on every advertisement received.
+* The **Bluetooth Signal** sensor updates passively when the RSSI changes, throttled to at most once per second.
 
 ---
 
@@ -193,24 +193,24 @@ description: ""
 triggers:
   - trigger: button.pressed
     target:
-      entity_id: button.hydrao_aloe_douche_terminee
+      entity_id: button.hydrao_aloe_shower_ended
     options: {}
   - trigger: state
     entity_id:
-      - sensor.hydrao_aloe_etat_bluetooth
+      - sensor.hydrao_aloe_bluetooth_status
     to:
       - waiting
     for:
-      seconds: "{{ states('sensor.hydrao_aloe_duree_maximale_de_savonnage') | int(300) }}"
+      seconds: "{{ states('sensor.hydrao_aloe_maximum_soaping_time') | int(300) }}"
 conditions:
   - condition: numeric_state
-    entity_id: sensor.hydrao_aloe_volume_perdu_eau_froide
+    entity_id: sensor.hydrao_aloe_wasted_volume_cold_water
     above: 0
 actions:
   - action: notify.notify
     data:
       message: >-
-        🚿 {{ states('sensor.hydrao_aloe_volume_perdu_eau_froide') }} L of cold
+        🚿 {{ states('sensor.hydrao_aloe_wasted_volume_cold_water') }} L of cold
         water wasted during this shower ❄️️💧
 mode: single
 ```
@@ -229,7 +229,7 @@ actions:
 * **Water must be running** for the device to be reachable: nothing can be read or written otherwise. Settings changed while the water is off are delivered at the next shower.
 * **Thresholds and colors** can only be edited after a first successful connection.
 * The **Minimum Comfort Temperature** lives in Home Assistant only and is never sent to the Hydrao. On Home Assistant instances configured in °F, both the **Temperature** sensor and the **Minimum Comfort Temperature** number entity convert automatically to °F, while the setup and options forms remain in °C.
-* **Time to Comfort Temperature** stays unavailable if the water was already warm when the connection was made.
+* **Time to Comfort Temperature** stays unknown if the water was already warm when the connection was made.
 * Only the **Hydrao Aloé (HYDRA_SHOWER)**, hardware version 9, has been tested. Other Hydrao models are expected to work but are not validated.
 * Reliability depends on Bluetooth range: a weak signal can cause *Connection Error*; an [ESPHome Bluetooth Proxy](https://esphome.github.io/bluetooth-proxies/) near the shower helps.
 
