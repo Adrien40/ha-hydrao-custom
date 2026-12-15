@@ -178,10 +178,10 @@ async def test_first_connection_reads_and_stores_the_device_identity(
     assert coordinator.static_data["firmware"] == "1.2.3"
     assert coordinator.static_data["device_id"] == "0a0b"
 
-    device = dr.async_get(hass).async_get_device(
-        identifiers={("hydrao_custom", "AA:BB:CC:DD:EE:FF")}
-    )
-    assert device is not None
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), mock_entry.entry_id)
+    assert len(devices) == 1
+    device = devices[0]
+    assert ("hydrao_custom", "AA:BB:CC:DD:EE:FF") in device.identifiers
     assert device.sw_version == "1.2.3"
     assert device.hw_version == "4"
     assert device.serial_number == "0a0b"

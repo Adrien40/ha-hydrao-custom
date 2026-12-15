@@ -3,6 +3,23 @@
 Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.1.1] — 2026-12-15
+
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
+
+### 🐛 Corrections
+- **Débit, état Bluetooth et RSSI** : remise à 0 du débit et retour à *Eau coupée* dès l'arrêt des annonces BLE, même avec des options en attente ou une erreur précédente (seul un redémarrage actif garde *Redémarrage de l'appareil* pendant une fenêtre de 10 s).
+- **Options en attente** : remettre la valeur actuelle de l'appareil annule désormais l'écriture en attente, et rouvrir *Configurer* eau coupée affiche bien les valeurs en file au lieu des anciennes valeurs de l'appareil.
+
+### 🔄 Changements
+- **Température de confort minimum** : ajout de `NumberDeviceClass.TEMPERATURE` pour la conversion automatique °C/°F dans Home Assistant, avec arrondi à 0,1 °C avant enregistrement (les formulaires d'installation et d'options restent en °C).
+
+### 🧰 Maintenance
+- CI : tests sur la dernière version de Home Assistant (couverture 100 % + `mypy --strict`) et sur le minimum supporté `2026.5.0` (`requirements_test_min.txt`), avec ajustements de compatibilité Home Assistant 2026.10.
+- Suppression du script obsolète `scripts/fill_translations.py`, harmonisation des badges README et ajout de CodeQL / `SECURITY.md` / modèles d'issues.
+
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
+
 ## [1.1.0] — 2026-10-05
 
 # 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿

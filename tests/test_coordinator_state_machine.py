@@ -22,9 +22,11 @@ from custom_components.hydrao_custom.const import (
     BT_STATUS_ERROR,
     BT_STATUS_REBOOTING,
     BT_STATUS_SUCCESS,
+    BT_STATUS_SYNC_FAILED,
     BT_STATUS_WAITING,
     MAX_NEW_SHOWER_ATTEMPTS,
 )
+from custom_components.hydrao_custom.coordinator import REBOOT_GRACE_PERIOD
 
 # ---------------------------------------------------------------------------
 # Live data processing / session detection
@@ -305,15 +307,26 @@ async def test_write_pending_config_does_not_deadlock_when_raw_cfg_unknown(
 # ---------------------------------------------------------------------------
 
 
-async def test_no_pending_operation_guard_reflects_pending_new_shower(coordinator):
-    """The shared guard used by both async_run_loop() and
-    _evaluate_offline_timeout() must say "something is in progress" while
-    a 'new shower' reboot is pending, and "all clear" once it's done."""
+async def test_rebooting_grace_guard_only_protects_active_reboot(coordinator):
+    """Only an active BT_STATUS_REBOOTING within REBOOT_GRACE_PERIOD is
+    protected; queued options or expired reboots must not block WAITING."""
     coordinator.pending_new_shower = True
-    assert coordinator._no_pending_operation_in_progress() is False
+    coordinator.set_bt_status(BT_STATUS_REBOOTING)
+    coordinator._reboot_started_at = time.monotonic()
+    assert coordinator._is_rebooting_grace_active() is True
 
+    # Expired reboot grace window
+    coordinator._reboot_started_at = time.monotonic() - REBOOT_GRACE_PERIOD - 1.0
+    assert coordinator._is_rebooting_grace_active() is False
+
+    # Pending offline options alone must not activate the guard
     coordinator.pending_new_shower = False
-    assert coordinator._no_pending_operation_in_progress() is True
+    coordinator._reboot_started_at = 0.0
+    coordinator.pending_thresholds = [10, 20, 30, 40]
+    coordinator.pending_colors = [(0, 255, 0)] * 4
+    coordinator.pending_soaping_duration = 120
+    coordinator.set_bt_status(BT_STATUS_SYNC_FAILED)
+    assert coordinator._is_rebooting_grace_active() is False
 
 
 async def test_offline_timeout_does_not_overwrite_rebooting_status(coordinator):
@@ -321,38 +334,35 @@ async def test_offline_timeout_does_not_overwrite_rebooting_status(coordinator):
     the 'new shower' command, the device reboots and briefly stops
     advertising — indistinguishable, by advertisement alone, from the
     water actually being off. _evaluate_offline_timeout() must not
-    stomp BT_STATUS_REBOOTING with BT_STATUS_WAITING while
-    pending_new_shower is still true, or the UI misleadingly shows
-    "water off" while the water never stopped."""
+    stomp BT_STATUS_REBOOTING with BT_STATUS_WAITING while within
+    REBOOT_GRACE_PERIOD, while still zeroing flow_rate."""
     coordinator.static_data["soaping_duration"] = 180
     coordinator.last_seen_time = time.monotonic()  # not stale yet
+    coordinator.last_valid_data["flow_rate"] = 6.0
     coordinator.pending_new_shower = True
+    coordinator._reboot_started_at = time.monotonic()
     coordinator.set_bt_status(BT_STATUS_REBOOTING)
 
     coordinator._evaluate_offline_timeout()
 
     assert coordinator.last_valid_data["bluetooth_status"] == BT_STATUS_REBOOTING
+    assert coordinator.last_valid_data["flow_rate"] == 0.0
 
 
 async def test_no_advertisement_tick_does_not_report_water_off_during_reboot(
     coordinator, monkeypatch
 ):
-    """Regression test for the exact reported bug: right after a 'new
-    shower' command triggers a device reboot, the device briefly stops
-    advertising too — indistinguishable, by advertisement alone, from
-    the water actually being off. The per-tick handler called by
-    async_run_loop() when no advertisement was seen must not overwrite
-    BT_STATUS_REBOOTING with BT_STATUS_WAITING while pending_new_shower
-    is still true, or the UI misleadingly shows "water off" for a few
-    seconds while the water never stopped flowing."""
+    """Regression test: right after a 'new shower' command triggers a device
+    reboot, the device briefly stops advertising too. Within REBOOT_GRACE_PERIOD,
+    _handle_no_advertisement_tick() preserves BT_STATUS_REBOOTING (while zeroing
+    flow_rate), and reverts to BT_STATUS_WAITING once the grace expires."""
     coordinator.static_data["soaping_duration"] = 180
     coordinator.last_seen_time = time.monotonic()  # not stale yet
+    coordinator.last_valid_data["flow_rate"] = 6.0
     coordinator.pending_new_shower = True
+    coordinator._reboot_started_at = time.monotonic()
     coordinator.set_bt_status(BT_STATUS_REBOOTING)
 
-    # async_clear_advertisement_history() touches HA's real bluetooth
-    # manager internals, which this lightweight coordinator-only fixture
-    # doesn't set up; replace it with a no-op for this test.
     monkeypatch.setattr(
         "custom_components.hydrao_custom.coordinator.async_clear_advertisement_history",
         lambda hass, address: None,
@@ -361,6 +371,38 @@ async def test_no_advertisement_tick_does_not_report_water_off_during_reboot(
     coordinator._handle_no_advertisement_tick()
 
     assert coordinator.last_valid_data["bluetooth_status"] == BT_STATUS_REBOOTING
+    assert coordinator.last_valid_data["flow_rate"] == 0.0
+
+    # Once REBOOT_GRACE_PERIOD expires (water turned off during reboot),
+    # status must return to BT_STATUS_WAITING.
+    coordinator._reboot_started_at = time.monotonic() - REBOOT_GRACE_PERIOD - 1.0
+    coordinator._handle_no_advertisement_tick()
+
+    assert coordinator.last_valid_data["bluetooth_status"] == BT_STATUS_WAITING
+
+
+async def test_no_advertisement_tick_clears_error_sync_failed_and_flow_with_pending_config(
+    coordinator, monkeypatch
+):
+    """When advertisements stop (water is off), flow_rate is always zeroed and
+    bluetooth_status returns to BT_STATUS_WAITING even if config writes are
+    queued or the last session ended in SYNC_FAILED / ERROR."""
+    monkeypatch.setattr(
+        "custom_components.hydrao_custom.coordinator.async_clear_advertisement_history",
+        lambda hass, address: None,
+    )
+
+    for status in (BT_STATUS_ERROR, BT_STATUS_SYNC_FAILED, BT_STATUS_SUCCESS):
+        coordinator.last_seen_time = time.monotonic()
+        coordinator.last_valid_data["flow_rate"] = 7.5
+        coordinator.pending_thresholds = [10, 20, 30, 40]
+        coordinator.pending_soaping_duration = 120
+        coordinator.set_bt_status(status)
+
+        coordinator._handle_no_advertisement_tick()
+
+        assert coordinator.last_valid_data["flow_rate"] == 0.0
+        assert coordinator.last_valid_data["bluetooth_status"] == BT_STATUS_WAITING
 
 
 # ---------------------------------------------------------------------------

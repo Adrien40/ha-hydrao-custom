@@ -304,6 +304,26 @@ async def test_thresholds_and_colors_matching_the_device_are_not_queued(coordina
     assert coordinator.pending_colors is None
 
 
+async def test_reverting_options_to_device_values_cancels_pending_writes(coordinator):
+    coordinator.static_data["soaping_duration"] = 120
+    coordinator.static_data["thresholds"] = [10, 20, 30, 40]
+    coordinator.static_data["colors"] = [
+        (0, 0, 255),
+        (0, 255, 0),
+        (255, 255, 0),
+        (255, 0, 0),
+    ]
+    coordinator.pending_soaping_duration = 240
+    coordinator.pending_thresholds = [15, 25, 35, 45]
+    coordinator.pending_colors = [(1, 1, 1)] * 4
+
+    coordinator._queue_pending_writes_from_options(FULL_OPTIONS)
+
+    assert coordinator.pending_soaping_duration is None
+    assert coordinator.pending_thresholds is None
+    assert coordinator.pending_colors is None
+
+
 async def test_partial_options_are_completed_from_the_device_state(coordinator):
     coordinator.static_data["thresholds"] = [5, 15, 25, 35]
     coordinator.static_data["colors"] = [(1, 2, 3)] * 4

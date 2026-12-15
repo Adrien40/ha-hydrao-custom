@@ -5,6 +5,11 @@
         "default": "mdi:water-off"
       }
     },
+    "number": {
+      "comfort_temperature": {
+        "default": "mdi:thermometer-check"
+      }
+    },
     "switch": {
       "auto_sync_at_comfort": {
         "default": "mdi:sync"

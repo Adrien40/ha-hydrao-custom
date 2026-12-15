@@ -45,6 +45,16 @@ _LOGGER = logging.getLogger(__name__)
 THRESHOLD_KEYS = ["threshold_1", "threshold_2", "threshold_3", "threshold_4"]
 
 
+def _schema(schema: Mapping[Any, Any]) -> Any:
+    """Wrap a mapping in a Voluptuous schema.
+
+    Returns Any on purpose: Home Assistant 2026.10+ types form/section schemas
+    with probatio.Schema while older releases (such as 2026.5) use
+    voluptuous.Schema; both work at runtime.
+    """
+    return vol.Schema(schema)
+
+
 def _number_selector(
     unit: str, *, step: float | None = None, read_only: bool = False
 ) -> selector.NumberSelector:
@@ -110,7 +120,7 @@ class HydraoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     },
                 )
 
-        data_schema = vol.Schema(
+        data_schema = _schema(
             {
                 vol.Required(
                     "min_temp_threshold", default=default_temp
@@ -176,7 +186,7 @@ class HydraoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             _number_selector("°C", step=0.5)
         )
 
-        data_schema = vol.Schema(schema_fields)
+        data_schema = _schema(schema_fields)
 
         return self.async_show_form(
             step_id="user", data_schema=data_schema, errors=errors
@@ -292,10 +302,19 @@ class HydraoOptionsFlowHandler(config_entries.OptionsFlow):
         # runtime_data isn't set yet.
         coordinator = getattr(self.config_entry, "runtime_data", None)
 
+        # Pending offline edits take precedence over the last live device read
+        # so reopening Options while the water is off shows what the user
+        # queued instead of reverting to the old device values.
         live_thresholds = (
-            coordinator.static_data.get("thresholds") if coordinator else None
+            coordinator.pending_thresholds or coordinator.static_data.get("thresholds")
+            if coordinator
+            else None
         )
-        live_colors = coordinator.static_data.get("colors") if coordinator else None
+        live_colors = (
+            coordinator.pending_colors or coordinator.static_data.get("colors")
+            if coordinator
+            else None
+        )
 
         def _get_val(key: str, cast_type: type) -> Any:
             if user_input and user_input.get(key) is not None:
@@ -410,16 +429,16 @@ class HydraoOptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None and "reset_to_defaults" in user_input:
             default_reset = bool(user_input["reset_to_defaults"])
 
-        schema = vol.Schema(
+        schema = _schema(
             {
                 vol.Required("comfort"): section(
-                    vol.Schema(comfort_fields), {"collapsed": False}
+                    _schema(comfort_fields), {"collapsed": False}
                 ),
                 vol.Required("thresholds"): section(
-                    vol.Schema(threshold_fields), {"collapsed": False}
+                    _schema(threshold_fields), {"collapsed": False}
                 ),
                 vol.Required("colors"): section(
-                    vol.Schema(color_fields), {"collapsed": False}
+                    _schema(color_fields), {"collapsed": False}
                 ),
                 vol.Optional(
                     "reset_to_defaults", default=default_reset
@@ -461,9 +480,11 @@ class HydraoOptionsFlowHandler(config_entries.OptionsFlow):
                 "soaping_duration", default=int(user_input["soaping_duration"])
             ), _number_selector("s", step=10)
 
-        live_soaping = (
-            coordinator.static_data.get("soaping_duration") if coordinator else None
-        )
+        live_soaping: Any = None
+        if coordinator:
+            live_soaping = coordinator.pending_soaping_duration
+            if live_soaping is None:
+                live_soaping = coordinator.static_data.get("soaping_duration")
         if live_soaping is None:
             live_soaping = opts.get("soaping_duration", data.get("soaping_duration"))
 

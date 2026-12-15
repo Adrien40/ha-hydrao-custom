@@ -4,6 +4,7 @@
 from typing import cast
 
 from homeassistant.components.number import (
+    NumberDeviceClass,
     NumberEntity,
     NumberEntityDescription,
     NumberMode,
@@ -23,6 +24,7 @@ PARALLEL_UPDATES = 1
 COMFORT_TEMP_DESC = NumberEntityDescription(
     key="comfort_temperature",
     translation_key="comfort_temperature",
+    device_class=NumberDeviceClass.TEMPERATURE,
     native_unit_of_measurement=UnitOfTemperature.CELSIUS,
     entity_category=EntityCategory.CONFIG,
     mode=NumberMode.BOX,
@@ -112,4 +114,8 @@ class HydraoComfortTempNumber(HydraoNumberEntity):
         return self.coordinator.min_temp_threshold
 
     def _apply_value(self, value: float) -> None:
-        self.coordinator.min_temp_threshold = float(value)
+        self.coordinator.min_temp_threshold = round(float(value), 1)
+
+    def _to_option_value(self, value: float) -> float:
+        # Round converted inputs (e.g. from °F) to 0.1 °C before persisting.
+        return round(float(value), 1)

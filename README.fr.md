@@ -11,7 +11,7 @@
 [![Typing](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/mypy.yaml?branch=main&label=mypy%20--strict)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/mypy.yaml)
 [![HACS](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/hacs.yaml?branch=main&label=hacs)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/hacs.yaml)
 [![Hassfest](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/hassfest.yaml?branch=main&label=hassfest)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/hassfest.yaml)
-[![CodeQL](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/codeql.yaml/badge.svg)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/codeql.yaml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/codeql.yaml?branch=main&label=codeql)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/codeql.yaml)
 
 Une **intégration 100 % locale pour Home Assistant** qui dialogue directement en Bluetooth Low Energy (BLE) avec votre appareil de douche Hydrao, pour suivre votre consommation d'eau douche après douche, sans aucune dépendance au Cloud. 🛡️
 
@@ -228,7 +228,7 @@ actions:
 ### ⚠️ Limitations connues
 * **L'eau doit couler** pour que l'appareil soit joignable : rien ne peut être lu ni écrit autrement. Les réglages modifiés eau coupée sont transmis à la douche suivante.
 * **Les seuils et les couleurs** ne sont modifiables qu'après une première connexion réussie.
-* La **Température de confort minimum** n'existe que dans Home Assistant et n'est jamais envoyée au Hydrao.
+* La **Température de confort minimum** n'existe que dans Home Assistant et n'est jamais envoyée au Hydrao. Sur les instances Home Assistant configurées en °F, le capteur **Température** et l'entité number **Température de confort minimum** se convertissent automatiquement en °F, tandis que les formulaires d'installation et d'options restent en °C.
 * La **Durée avant Temp. Confort** reste indisponible si l'eau était déjà chaude à la connexion.
 * Seul le **Hydrao Aloé (HYDRA_SHOWER)**, version matérielle 9, a été testé. Les autres modèles Hydrao devraient fonctionner mais ne sont pas validés.
 * La fiabilité dépend de la portée Bluetooth : un signal faible peut provoquer une *Erreur de connexion* ; un [proxy Bluetooth ESPHome](https://esphome.github.io/bluetooth-proxies/) près de la douche aide.

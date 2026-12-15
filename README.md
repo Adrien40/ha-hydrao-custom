@@ -11,7 +11,7 @@
 [![Typing](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/mypy.yaml?branch=main&label=mypy%20--strict)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/mypy.yaml)
 [![HACS](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/hacs.yaml?branch=main&label=hacs)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/hacs.yaml)
 [![Hassfest](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/hassfest.yaml?branch=main&label=hassfest)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/hassfest.yaml)
-[![CodeQL](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/codeql.yaml/badge.svg)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/codeql.yaml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/Adrien40/ha-hydrao-custom/codeql.yaml?branch=main&label=codeql)](https://github.com/Adrien40/ha-hydrao-custom/actions/workflows/codeql.yaml)
 
 A **100% local integration for Home Assistant** that talks directly over Bluetooth Low Energy (BLE) with your Hydrao shower device, to track your water usage shower after shower, with zero Cloud dependency. 🛡️
 
@@ -228,7 +228,7 @@ actions:
 ### ⚠️ Known Limitations
 * **Water must be running** for the device to be reachable: nothing can be read or written otherwise. Settings changed while the water is off are delivered at the next shower.
 * **Thresholds and colors** can only be edited after a first successful connection.
-* The **Minimum Comfort Temperature** lives in Home Assistant only and is never sent to the Hydrao.
+* The **Minimum Comfort Temperature** lives in Home Assistant only and is never sent to the Hydrao. On Home Assistant instances configured in °F, both the **Temperature** sensor and the **Minimum Comfort Temperature** number entity convert automatically to °F, while the setup and options forms remain in °C.
 * **Time to Comfort Temperature** stays unavailable if the water was already warm when the connection was made.
 * Only the **Hydrao Aloé (HYDRA_SHOWER)**, hardware version 9, has been tested. Other Hydrao models are expected to work but are not validated.
 * Reliability depends on Bluetooth range: a weak signal can cause *Connection Error*; an [ESPHome Bluetooth Proxy](https://esphome.github.io/bluetooth-proxies/) near the shower helps.

@@ -8,8 +8,10 @@ is exercised."""
 from unittest.mock import MagicMock, patch
 
 import pytest
-from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.components.number import NumberDeviceClass
+from homeassistant.const import STATE_OFF, STATE_ON, UnitOfTemperature
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from custom_components.hydrao_custom.entity_helpers import (
     apply_and_persist,
@@ -105,6 +107,35 @@ async def test_number_follows_changes_made_on_the_coordinator(hass, integration)
 async def test_number_pushes_its_value_to_the_coordinator_when_added(hass, integration):
     """The entity's initial value is applied to the coordinator on startup."""
     assert integration.coordinator.min_temp_threshold == 33.0
+
+
+async def test_number_converts_fahrenheit_input_to_celsius_rounded_to_0_1(
+    hass, integration
+):
+    """On a US Customary (°F) HA instance, the number entity displays °F and
+    converts submitted °F values back to °C rounded to 0.1 °C."""
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    await hass.config_entries.async_reload(integration.entry.entry_id)
+    await hass.async_block_till_done()
+
+    target = entity_id(hass, "number", "comfort_temperature")
+    state = hass.states.get(target)
+    assert state is not None
+    assert state.attributes["device_class"] == NumberDeviceClass.TEMPERATURE
+    assert state.attributes["unit_of_measurement"] == UnitOfTemperature.FAHRENHEIT
+    assert float(state.state) == pytest.approx(91.4, abs=0.1)
+
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": target, "value": 100.0},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    # 100 °F = 37.777... °C -> rounded to 37.8 °C
+    assert integration.entry.runtime_data.min_temp_threshold == 37.8
+    assert integration.entry.options["min_temp_threshold"] == 37.8
 
 
 async def test_the_number_base_class_requires_its_hooks(coordinator, mock_entry):

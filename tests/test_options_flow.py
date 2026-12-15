@@ -199,6 +199,31 @@ async def test_form_shows_the_live_device_values_first(hass):
     assert default_of(result, "threshold_4_color") == [30, 31, 32]
 
 
+async def test_form_shows_pending_offline_writes_before_live_device_values(hass):
+    entry = make_entry(options=dict(STORED_OPTIONS))
+    entry.add_to_hass(hass)
+    coordinator = make_coordinator(hass, entry)
+    coordinator.static_data.update(
+        soaping_duration=90,
+        thresholds=[11, 22, 33, 44],
+        colors=[(21, 22, 23), (24, 25, 26), (27, 28, 29), (30, 31, 32)],
+    )
+    coordinator.pending_soaping_duration = 240
+    coordinator.pending_thresholds = [12, 24, 36, 48]
+    coordinator.pending_colors = [
+        (100, 101, 102),
+        (103, 104, 105),
+        (106, 107, 108),
+        (109, 110, 111),
+    ]
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    assert default_of(result, "soaping_duration") == 240
+    assert default_of(result, "threshold_2") == 24
+    assert default_of(result, "threshold_4_color") == [109, 110, 111]
+
+
 async def test_form_falls_back_when_live_values_are_incomplete(hass, caplog):
     entry = make_entry(options=dict(STORED_OPTIONS))
     entry.add_to_hass(hass)

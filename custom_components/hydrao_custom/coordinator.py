@@ -114,6 +114,12 @@ _BLE_TRANSIENT_ERRORS = (BleakError, TimeoutError, OSError, EOFError)
 #     detect loss of radio signal).
 ADVERTISEMENT_GRACE_PERIOD = 1.0
 
+# How long we keep showing BT_STATUS_REBOOTING while the device is silent
+# right after sending a "new shower" (0x01) reboot command. A normal reboot
+# takes ~1-2 s; if no advertisement arrives within this window, the water
+# was turned off during the reboot and we fall back to BT_STATUS_WAITING.
+REBOOT_GRACE_PERIOD = 10.0
+
 
 class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinator for Hydrao BLE device.
@@ -157,6 +163,7 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.pending_new_shower: bool = False
         self.new_shower_attempts: int = 0
         self._new_shower_write_sent: bool = False
+        self._reboot_started_at: float = 0.0
 
         self.is_new_entry = not entry.data.get("has_connected_once", False)
 
@@ -366,6 +373,8 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
             if live_soaping is None or new_soaping != live_soaping:
                 self.pending_soaping_duration = new_soaping
+            else:
+                self.pending_soaping_duration = None
 
         live_thresholds = self.static_data.get("thresholds")
         live_colors = self.static_data.get("colors")
@@ -411,9 +420,13 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         elif live_thresholds is None or live_thresholds != new_thresh:
             self.pending_thresholds = new_thresh
+        else:
+            self.pending_thresholds = None
 
         if live_colors is None or live_colors != new_colors:
             self.pending_colors = new_colors
+        else:
+            self.pending_colors = None
 
     def _sync_device_config_to_ha_options(self) -> None:
         new_options = dict(self.config_entry.options)
@@ -449,43 +462,44 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.config_entry, options=new_options
             )
 
-    def _no_pending_operation_in_progress(self) -> bool:
-        """True if nothing is currently pending that would give a
-        temporary radio silence (a reboot after a "new shower" command,
-        or a config write in flight) a meaning other than "water off".
+    def _is_rebooting_grace_active(self) -> bool:
+        """True only while a 'new shower' (0x01) reboot is actively in flight
+        and its short silence window has not expired yet.
 
-        Shared by async_run_loop() and _evaluate_offline_timeout() so
-        both agree on when it's safe to show BT_STATUS_WAITING — see the
-        call sites for why this matters.
+        A queued offline option (pending_thresholds/colors/soaping) or a past
+        connection error must NOT block returning to BT_STATUS_WAITING once
+        advertisements stop: only an active reboot briefly silences the radio
+        while water is still running.
         """
         return (
-            not self.pending_thresholds
-            and not self.pending_colors
-            and self.pending_soaping_duration is None
-            and not self.pending_new_shower
-            and self.last_valid_data.get("bluetooth_status") != BT_STATUS_ERROR
+            self.pending_new_shower
+            and self.last_valid_data.get("bluetooth_status") == BT_STATUS_REBOOTING
+            and self._reboot_started_at > 0.0
+            and (time.monotonic() - self._reboot_started_at) <= REBOOT_GRACE_PERIOD
         )
+
+    def _zero_flow_rate(self) -> None:
+        """Reset instantaneous flow rate to 0.0 whenever no live stream is active."""
+        if self.last_valid_data.get("flow_rate", 0) > 0:
+            self.last_valid_data = dict(self.last_valid_data)
+            self.last_valid_data["flow_rate"] = 0.0
+            self.async_set_updated_data(self.last_valid_data)
 
     def _handle_no_advertisement_tick(self) -> None:
         """Called once per loop iteration when no BLE advertisement has
         been seen recently (see _has_recent_advertisement()).
 
-        Home Assistant's Bluetooth manager no longer considers the device
-        present at all. This usually means water off / device asleep —
-        but it's also exactly what happens for a second or two right
-        after we send a "new shower" (0x01) command: the device reboots
-        to apply it, and a rebooting device stops advertising too. Only
-        report BT_STATUS_WAITING ("water off") when nothing we ourselves
-        triggered explains the silence — otherwise leave whatever status
-        _handle_pending_new_shower()/_apply_pending_config_write() already
-        set (e.g. BT_STATUS_REBOOTING) on screen; it's more accurate to
-        what's actually happening, and matches the same rule
-        _evaluate_offline_timeout() already uses.
+        Home Assistant's Bluetooth manager no longer sees recent packets from
+        the device. Flow rate is always zeroed immediately, and bluetooth_status
+        returns to BT_STATUS_WAITING ("water off") unless a 'new shower' reboot
+        is within its short REBOOT_GRACE_PERIOD.
 
         Extracted out of async_run_loop() so it can be exercised directly
         in tests without needing to drive the surrounding infinite loop.
         """
-        if self._no_pending_operation_in_progress():
+        self._zero_flow_rate()
+
+        if not self._is_rebooting_grace_active():
             self.set_bt_status(BT_STATUS_WAITING)
 
         # Clear the advertisement de-dupe history *now*, while there is no
@@ -608,6 +622,7 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             self.pending_new_shower = False
             self.new_shower_attempts = 0
+            self._reboot_started_at = 0.0
             self._awaiting_manual_reset_confirmation = False
             return
 
@@ -619,6 +634,7 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
             self.pending_new_shower = False
             self.new_shower_attempts = 0
+            self._reboot_started_at = 0.0
             self._awaiting_manual_reset_confirmation = False
             self.set_bt_status(BT_STATUS_ERROR)
             return
@@ -626,6 +642,7 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.new_shower_attempts += 1
 
         # Switch the UI to rebooting status immediately to prevent freezing
+        self._reboot_started_at = time.monotonic()
         self.set_bt_status(BT_STATUS_WRITING_SYNC)
         self.set_bt_status(BT_STATUS_REBOOTING)
 
@@ -771,6 +788,7 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 self.pending_new_shower = False
                 self.new_shower_attempts = 0
+                self._reboot_started_at = 0.0
                 self._awaiting_manual_reset_confirmation = False
                 self.set_bt_status(BT_STATUS_SUCCESS)
             self._new_shower_write_sent = False
@@ -1020,6 +1038,7 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     )
                     self.pending_new_shower = False
                     self.new_shower_attempts = 0
+                    self._reboot_started_at = 0.0
                     self.set_bt_status(BT_STATUS_SUCCESS)
                 delta_vol = shower_raw
                 delta_ticks = duration_ticks
@@ -1212,17 +1231,17 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.last_seen_time <= 0:
             return
 
-        if self._no_pending_operation_in_progress():
-            # Don't stomp on an ERROR status that was just set this same
-            # tick (device found but connection/read failed) — let it
-            # stay visible until the next connection attempt resolves it,
-            # instead of silently reverting to "waiting" right away.
-            self.set_bt_status(BT_STATUS_WAITING)
+        self._zero_flow_rate()
 
-            if self.last_valid_data.get("flow_rate", 0) > 0:
-                self.last_valid_data = dict(self.last_valid_data)
-                self.last_valid_data["flow_rate"] = 0.0
-                self.async_set_updated_data(self.last_valid_data)
+        if (
+            not self._is_rebooting_grace_active()
+            and self.last_valid_data.get("bluetooth_status") != BT_STATUS_ERROR
+        ):
+            # Don't stomp on an ERROR status that was just set this same
+            # tick (device still advertising, connection/read failed) — once
+            # advertisements actually stop, _handle_no_advertisement_tick()
+            # clears ERROR back to BT_STATUS_WAITING.
+            self.set_bt_status(BT_STATUS_WAITING)
 
         timeout_sec = self.static_data.get("soaping_duration", DEFAULT_SOAPING_DURATION)
         if (time.monotonic() - self.last_seen_time) > timeout_sec:

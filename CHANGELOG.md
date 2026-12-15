@@ -3,6 +3,23 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] — 2026-12-15
+
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
+
+### 🐛 Bug fixes
+- **Flow rate, Bluetooth status & RSSI**: reset flow rate to 0 and return to *Water Off* as soon as advertisements stop, even with queued options or a prior error (only an active reboot keeps *Restarting Device* for a short 10 s grace window).
+- **Pending options**: reverting an option back to the device's current value now cancels the pending write, and reopening *Configure* while offline displays the queued values instead of the old device values.
+
+### 🔄 Changes
+- **Minimum Comfort Temperature**: declare `NumberDeviceClass.TEMPERATURE` for automatic °C/°F conversion in Home Assistant, rounding converted inputs to 0.1 °C before saving (setup/options forms remain in °C).
+
+### 🧰 Maintenance
+- CI: test against both the latest Home Assistant (100% coverage + `mypy --strict`) and the minimum supported `2026.5.0` (`requirements_test_min.txt`), with Home Assistant 2026.10 typing/registry compatibility fixes.
+- Removed obsolete `scripts/fill_translations.py`, standardized README badges, and added CodeQL / `SECURITY.md` / issue templates.
+
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
+
 ## [1.1.0] — 2026-10-05
 
 # 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿

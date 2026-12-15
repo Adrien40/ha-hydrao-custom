@@ -181,7 +181,7 @@ async def test_an_error_status_is_not_replaced_by_waiting(coordinator):
     coordinator._evaluate_offline_timeout()
 
     assert coordinator.last_valid_data["bluetooth_status"] == BT_STATUS_ERROR
-    assert coordinator.last_valid_data["flow_rate"] == 6.0
+    assert coordinator.last_valid_data["flow_rate"] == 0.0
 
 
 # ---------------------------------------------------------------------------
