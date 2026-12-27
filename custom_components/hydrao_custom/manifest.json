@@ -6,10 +6,16 @@
       "local_name": "HYDRAO*"
     }
   ],
+  "categories": [
+    "water"
+  ],
   "codeowners": [
     "@Adrien40"
   ],
   "config_flow": true,
+  "connectivity": [
+    "bluetooth"
+  ],
   "dependencies": [
     "bluetooth"
   ],
