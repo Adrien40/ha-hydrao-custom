@@ -9,6 +9,8 @@
 # To test against the oldest supported Home Assistant release (2026.5.0,
 # declared in hacs.json), use requirements_test_min.txt instead.
 pytest-homeassistant-custom-component==0.13.375
+# Temporary workaround: habluetooth 10+ removed util.recover_adapter still patched by pytest-homeassistant-custom-component
+habluetooth<10
 ruff
 mypy
 
