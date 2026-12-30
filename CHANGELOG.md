@@ -3,6 +3,19 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.2] — 2026-12-30
+
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
+
+### 🐛 Bug fixes
+- **External device changes preserved**: only settings explicitly modified in Home Assistant's *Options* form or *Factory Reset* are queued for BLE writes (tracked via `pending_writes` in entry options across restarts and cleared after a successful write). Changes made outside Home Assistant (e.g. in the Hydrao app) or out-of-range soaping durations read from the device are no longer overwritten on the next shower.
+- **Bluetooth discovery conflict**: adding a discovered shower manually by MAC address no longer aborts with `already_in_progress` while its discovery flow is pending.
+
+### 🧰 Maintenance
+- Added `categories` and `connectivity` metadata to `manifest.json`.
+
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
+
 ## [1.1.1] — 2026-12-15
 
 # 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿

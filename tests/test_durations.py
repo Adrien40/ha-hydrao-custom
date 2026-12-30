@@ -299,14 +299,18 @@ async def test_session_ends_as_soon_as_soaping_duration_has_elapsed(coordinator,
     ],
 )
 async def test_queued_soaping_duration_is_clamped(coordinator, requested, expected):
-    coordinator._queue_pending_writes_from_options({"soaping_duration": requested})
+    coordinator._queue_pending_writes_from_options(
+        {"soaping_duration": requested, "pending_writes": ["soaping_duration"]}
+    )
 
     assert coordinator.pending_soaping_duration == expected
 
 
 async def test_out_of_range_soaping_duration_is_logged(coordinator, caplog):
     with caplog.at_level(logging.WARNING):
-        coordinator._queue_pending_writes_from_options({"soaping_duration": 70_000})
+        coordinator._queue_pending_writes_from_options(
+            {"soaping_duration": 70_000, "pending_writes": ["soaping_duration"]}
+        )
 
     assert "out of range" in caplog.text
 
@@ -314,7 +318,9 @@ async def test_out_of_range_soaping_duration_is_logged(coordinator, caplog):
 async def test_clamped_soaping_duration_can_always_be_written(coordinator):
     """An out-of-range option used to raise OverflowError from to_bytes(),
     which is not a BLE error: it was retried forever. Now it is written."""
-    coordinator._queue_pending_writes_from_options({"soaping_duration": 70_000})
+    coordinator._queue_pending_writes_from_options(
+        {"soaping_duration": 70_000, "pending_writes": ["soaping_duration"]}
+    )
     client = AsyncMock()
 
     ok = await coordinator._async_write_soaping_duration(

@@ -3,6 +3,19 @@
 Toutes les modifications notables du projet sont documentées dans ce fichier.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.1.2] — 2026-12-30
+
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
+
+### 🐛 Corrections
+- **Réglages modifiés hors Home Assistant préservés** : seuls les paramètres explicitement modifiés dans le formulaire *Options* de Home Assistant ou via la *Réinitialisation usine* sont mis en file d'écriture BLE (suivis via `pending_writes` dans les options entre redémarrages et effacés après écriture réussie). Les modifications faites ailleurs (ex. dans l'application Hydrao) ou un temps de savonnage hors 10–600 s lu sur le pommeau ne sont plus écrasés à la douche suivante.
+- **Conflit de découverte Bluetooth** : ajouter manuellement un pommeau déjà détecté en Bluetooth n'échoue plus avec `already_in_progress` lorsqu'un flux de découverte est en attente.
+
+### 🧰 Maintenance
+- Ajout des métadonnées `categories` et `connectivity` dans `manifest.json`.
+
+# 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿
+
 ## [1.1.1] — 2026-12-15
 
 # 🚿🚿🚿🚿🚿🚿🚿🚿🚿🚿

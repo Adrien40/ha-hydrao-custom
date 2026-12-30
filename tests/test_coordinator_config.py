@@ -81,6 +81,31 @@ async def test_options_are_loaded_into_the_coordinator(hass, mock_entry):
     ]
 
 
+async def test_pending_writes_load_as_pending_across_restart(hass, mock_entry):
+    mock_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_entry,
+        options={
+            **FULL_OPTIONS,
+            "pending_writes": ["colors", "soaping_duration", "thresholds"],
+        },
+    )
+
+    coord = HydraoDataUpdateCoordinator(hass, mock_entry)
+
+    assert "soaping_duration" not in coord.static_data
+    assert "thresholds" not in coord.static_data
+    assert "colors" not in coord.static_data
+    assert coord.pending_soaping_duration == 120
+    assert coord.pending_thresholds == [10, 20, 30, 40]
+    assert coord.pending_colors == [
+        (0, 0, 255),
+        (0, 255, 0),
+        (255, 255, 0),
+        (255, 0, 0),
+    ]
+
+
 async def test_partial_threshold_options_do_not_stop_the_setup(hass, mock_entry):
     """Only some thresholds / colors stored: the coordinator must still be
     created, and leave them to be read from the device."""
@@ -243,15 +268,27 @@ async def test_options_without_known_keys_fall_back_to_defaults(coordinator):
 async def test_new_soaping_duration_is_queued(coordinator):
     coordinator.static_data["soaping_duration"] = 180
 
-    coordinator._queue_pending_writes_from_options({"soaping_duration": 240})
+    coordinator._queue_pending_writes_from_options(
+        {"soaping_duration": 240, "pending_writes": ["soaping_duration"]}
+    )
 
     assert coordinator.pending_soaping_duration == 240
+
+
+async def test_soaping_duration_without_pending_flag_is_not_queued(coordinator):
+    coordinator.static_data["soaping_duration"] = 180
+
+    coordinator._queue_pending_writes_from_options({"soaping_duration": 240})
+
+    assert coordinator.pending_soaping_duration is None
 
 
 async def test_soaping_duration_already_on_the_device_is_not_queued(coordinator):
     coordinator.static_data["soaping_duration"] = 180
 
-    coordinator._queue_pending_writes_from_options({"soaping_duration": 180})
+    coordinator._queue_pending_writes_from_options(
+        {"soaping_duration": 180, "pending_writes": ["soaping_duration"]}
+    )
 
     assert coordinator.pending_soaping_duration is None
 
@@ -259,7 +296,9 @@ async def test_soaping_duration_already_on_the_device_is_not_queued(coordinator)
 async def test_soaping_duration_is_queued_when_the_device_value_is_unknown(
     coordinator,
 ):
-    coordinator._queue_pending_writes_from_options({"soaping_duration": 180})
+    coordinator._queue_pending_writes_from_options(
+        {"soaping_duration": 180, "pending_writes": ["soaping_duration"]}
+    )
 
     assert coordinator.pending_soaping_duration == 180
 
@@ -268,7 +307,9 @@ async def test_out_of_range_soaping_duration_is_clamped_with_a_warning(
     coordinator, caplog
 ):
     with caplog.at_level(logging.WARNING):
-        coordinator._queue_pending_writes_from_options({"soaping_duration": 9999})
+        coordinator._queue_pending_writes_from_options(
+            {"soaping_duration": 9999, "pending_writes": ["soaping_duration"]}
+        )
 
     assert coordinator.pending_soaping_duration == 600
     assert "out of range" in caplog.text
@@ -278,7 +319,9 @@ async def test_thresholds_and_colors_are_queued_when_they_differ(coordinator):
     coordinator.static_data["thresholds"] = [5, 15, 25, 35]
     coordinator.static_data["colors"] = [(1, 1, 1)] * 4
 
-    coordinator._queue_pending_writes_from_options(FULL_OPTIONS)
+    coordinator._queue_pending_writes_from_options(
+        {**FULL_OPTIONS, "pending_writes": ["thresholds", "colors"]}
+    )
 
     assert coordinator.pending_thresholds == [10, 20, 30, 40]
     assert coordinator.pending_colors == [
@@ -298,7 +341,9 @@ async def test_thresholds_and_colors_matching_the_device_are_not_queued(coordina
         (255, 0, 0),
     ]
 
-    coordinator._queue_pending_writes_from_options(FULL_OPTIONS)
+    coordinator._queue_pending_writes_from_options(
+        {**FULL_OPTIONS, "pending_writes": ["thresholds", "colors"]}
+    )
 
     assert coordinator.pending_thresholds is None
     assert coordinator.pending_colors is None
@@ -317,7 +362,12 @@ async def test_reverting_options_to_device_values_cancels_pending_writes(coordin
     coordinator.pending_thresholds = [15, 25, 35, 45]
     coordinator.pending_colors = [(1, 1, 1)] * 4
 
-    coordinator._queue_pending_writes_from_options(FULL_OPTIONS)
+    coordinator._queue_pending_writes_from_options(
+        {
+            **FULL_OPTIONS,
+            "pending_writes": ["thresholds", "colors", "soaping_duration"],
+        }
+    )
 
     assert coordinator.pending_soaping_duration is None
     assert coordinator.pending_thresholds is None
@@ -328,7 +378,9 @@ async def test_partial_options_are_completed_from_the_device_state(coordinator):
     coordinator.static_data["thresholds"] = [5, 15, 25, 35]
     coordinator.static_data["colors"] = [(1, 2, 3)] * 4
 
-    coordinator._queue_pending_writes_from_options({"threshold_2": 18})
+    coordinator._queue_pending_writes_from_options(
+        {"threshold_2": 18, "pending_writes": ["thresholds", "colors"]}
+    )
 
     assert coordinator.pending_thresholds == [5, 18, 25, 35]
     assert coordinator.pending_colors is None
@@ -337,7 +389,9 @@ async def test_partial_options_are_completed_from_the_device_state(coordinator):
 async def test_partial_options_without_device_state_queue_nothing(coordinator):
     """Never connected yet and only some thresholds submitted: no partial
     array must ever be built."""
-    coordinator._queue_pending_writes_from_options({"threshold_2": 18})
+    coordinator._queue_pending_writes_from_options(
+        {"threshold_2": 18, "pending_writes": ["thresholds", "colors"]}
+    )
 
     assert coordinator.pending_thresholds is None
     assert coordinator.pending_colors is None
@@ -346,7 +400,10 @@ async def test_partial_options_without_device_state_queue_nothing(coordinator):
 async def test_thresholds_given_without_colors_and_no_device_state_queue_nothing(
     coordinator,
 ):
-    options = {f"threshold_{i}": i * 10 for i in range(1, 5)}
+    options = {
+        **{f"threshold_{i}": i * 10 for i in range(1, 5)},
+        "pending_writes": ["colors"],
+    }
 
     coordinator._queue_pending_writes_from_options(options)
 
@@ -359,7 +416,7 @@ async def test_non_increasing_thresholds_are_refused_with_a_warning(
 ):
     coordinator.static_data["thresholds"] = [5, 15, 25, 35]
     coordinator.static_data["colors"] = [(0, 0, 0)] * 4
-    options = {**FULL_OPTIONS, "threshold_2": 5}
+    options = {**FULL_OPTIONS, "threshold_2": 5, "pending_writes": ["thresholds"]}
 
     with caplog.at_level(logging.WARNING):
         coordinator._queue_pending_writes_from_options(options)
@@ -373,13 +430,37 @@ async def test_thresholds_that_do_not_fit_one_byte_are_refused_with_a_warning(
 ):
     coordinator.static_data["thresholds"] = [5, 15, 25, 35]
     coordinator.static_data["colors"] = [(0, 0, 0)] * 4
-    options = {**FULL_OPTIONS, "threshold_4": 300}
+    options = {**FULL_OPTIONS, "threshold_4": 300, "pending_writes": ["thresholds"]}
 
     with caplog.at_level(logging.WARNING):
         coordinator._queue_pending_writes_from_options(options)
 
     assert coordinator.pending_thresholds is None
     assert "between 0 and 255" in caplog.text
+
+
+async def test_clear_pending_writes_in_options_branches(hass, mock_entry, coordinator):
+    # No pending_writes key -> no-op
+    coordinator._clear_pending_writes_in_options("thresholds")
+    assert "pending_writes" not in mock_entry.options
+
+    # Clearing a key not present -> no-op
+    hass.config_entries.async_update_entry(
+        mock_entry, options={"pending_writes": ["soaping_duration"]}
+    )
+    coordinator._clear_pending_writes_in_options("thresholds")
+    assert mock_entry.options["pending_writes"] == ["soaping_duration"]
+
+    # Partial clear keeps remaining keys
+    hass.config_entries.async_update_entry(
+        mock_entry, options={"pending_writes": ["colors", "thresholds"]}
+    )
+    coordinator._clear_pending_writes_in_options("colors")
+    assert mock_entry.options["pending_writes"] == ["thresholds"]
+
+    # Final clear removes key completely
+    coordinator._clear_pending_writes_in_options("thresholds")
+    assert "pending_writes" not in mock_entry.options
 
 
 # ---------------------------------------------------------------------------

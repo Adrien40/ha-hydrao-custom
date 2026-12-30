@@ -176,6 +176,25 @@ async def test_user_flow_aborts_when_the_device_is_already_configured(hass, type
     assert result["reason"] == "already_configured"
 
 
+async def test_user_flow_succeeds_while_bluetooth_discovery_in_progress(
+    hass, mock_setup_entry
+):
+    """Adding a discovered shower by hand must not abort with
+    already_in_progress while its Bluetooth discovery flow is pending."""
+    discovery = await start_discovery_flow(hass, make_service_info())
+    assert discovery["type"] == FlowResultType.FORM
+
+    user_flow = await start_user_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        user_flow["flow_id"], {CONF_ADDRESS: ADDRESS, "min_temp_threshold": 34.0}
+    )
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_ADDRESS] == ADDRESS
+    assert result["result"].unique_id == ADDRESS
+    mock_setup_entry.assert_awaited_once()
+
+
 # ---------------------------------------------------------------------------
 # Started by Bluetooth discovery
 # ---------------------------------------------------------------------------

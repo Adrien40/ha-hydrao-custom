@@ -432,6 +432,7 @@ async def test_pending_options_are_written_to_the_device(
             "threshold_3_color": [7, 8, 9],
             "threshold_4_color": [10, 11, 12],
             "soaping_duration": 90,
+            "pending_writes": ["thresholds", "colors", "soaping_duration"],
         },
     )
     client = FakeBleClient(live_reads(shower=0, ticks=0), connected_checks=2)
@@ -447,8 +448,49 @@ async def test_pending_options_are_written_to_the_device(
     assert coordinator.pending_thresholds is None
     assert coordinator.pending_colors is None
     assert coordinator.pending_soaping_duration is None
+    assert "pending_writes" not in mock_entry.options
     assert coordinator.static_data["soaping_duration"] == 90
     assert coordinator.data["bluetooth_status"] == BT_STATUS_SUCCESS
+
+
+async def test_external_device_changes_are_not_overwritten_on_reconnect(
+    hass, mock_entry, coordinator, ble, fast_sleep
+):
+    """Settings changed outside Home Assistant (e.g. in the Hydrao app) or an
+    out-of-range soaping duration read from the device must win on reconnect
+    and never be overwritten by old options."""
+    with_identity(hass, mock_entry)
+    hass.config_entries.async_update_entry(
+        mock_entry,
+        options={
+            **mock_entry.options,
+            "threshold_1": 10,
+            "threshold_2": 20,
+            "threshold_3": 30,
+            "threshold_4": 40,
+            "threshold_1_color": [0, 255, 0],
+            "threshold_2_color": [0, 0, 255],
+            "threshold_3_color": [255, 0, 180],
+            "threshold_4_color": [255, 0, 0],
+            "soaping_duration": 5,
+        },
+    )
+    reads = live_reads(shower=0, ticks=0)
+    reads[CHAR_CONFIG] = bytes([15, 1, 2, 3, 25, 4, 5, 6, 35, 7, 8, 9, 45, 10, 11, 12])
+    reads[CHAR_SOAPING_DURATION] = (5).to_bytes(2, "little")
+    client = FakeBleClient(reads, connected_checks=2)
+    ble.connect(client)
+
+    await coordinator._connect_and_read_stream()
+
+    assert client.writes == []
+    assert coordinator.pending_thresholds is None
+    assert coordinator.pending_colors is None
+    assert coordinator.pending_soaping_duration is None
+    assert mock_entry.options["threshold_1"] == 15
+    assert mock_entry.options["threshold_4"] == 45
+    assert mock_entry.options["threshold_1_color"] == [1, 2, 3]
+    assert mock_entry.options["soaping_duration"] == 5
 
 
 async def test_failing_config_write_is_retried_then_given_up_for_the_session(
@@ -456,7 +498,12 @@ async def test_failing_config_write_is_retried_then_given_up_for_the_session(
 ):
     with_identity(hass, mock_entry)
     hass.config_entries.async_update_entry(
-        mock_entry, options={**mock_entry.options, "soaping_duration": 90}
+        mock_entry,
+        options={
+            **mock_entry.options,
+            "soaping_duration": 90,
+            "pending_writes": ["soaping_duration"],
+        },
     )
     client = FakeBleClient(
         live_reads(shower=0, ticks=0),

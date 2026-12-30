@@ -17,6 +17,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_PENDING_WRITES,
     DEFAULT_MIN_TEMP_THRESHOLD,
     DEFAULT_SOAPING_DURATION,
     DOMAIN,
@@ -24,6 +25,9 @@ from .const import (
     MAX_THRESHOLD_LITERS,
     MIN_SOAPING_DURATION,
     MIN_THRESHOLD_LITERS,
+    PENDING_WRITE_COLORS,
+    PENDING_WRITE_SOAPING,
+    PENDING_WRITE_THRESHOLDS,
 )
 from .util import is_valid_comfort_threshold, pairwise_increasing_errors
 
@@ -162,7 +166,7 @@ class HydraoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             if not errors:
                 mac = ":".join(cleaned[i : i + 2] for i in range(0, 12, 2))
-                await self.async_set_unique_id(mac)
+                await self.async_set_unique_id(mac, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
 
                 short_mac = cleaned[-4:]
@@ -237,6 +241,11 @@ class HydraoOptionsFlowHandler(config_entries.OptionsFlow):
                     }
                     new_options = dict(self.config_entry.options)
                     new_options.update(default_options)
+                    new_options[CONF_PENDING_WRITES] = [
+                        PENDING_WRITE_COLORS,
+                        PENDING_WRITE_SOAPING,
+                        PENDING_WRITE_THRESHOLDS,
+                    ]
 
                     if "min_temp_threshold" in user_input:
                         new_options["min_temp_threshold"] = user_input[
@@ -292,6 +301,15 @@ class HydraoOptionsFlowHandler(config_entries.OptionsFlow):
                     }
                     new_options = dict(self.config_entry.options)
                     new_options.update(submitted)
+                    pending = self._compute_pending_writes(
+                        submitted,
+                        self.config_entry.options,
+                        getattr(self.config_entry, "runtime_data", None),
+                    )
+                    if pending:
+                        new_options[CONF_PENDING_WRITES] = pending
+                    else:
+                        new_options.pop(CONF_PENDING_WRITES, None)
                     return self.async_create_entry(title="", data=new_options)
 
         opts = self.config_entry.options
@@ -447,6 +465,59 @@ class HydraoOptionsFlowHandler(config_entries.OptionsFlow):
         )
 
         return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
+
+    @staticmethod
+    def _compute_pending_writes(
+        submitted: Mapping[str, Any],
+        existing_opts: Mapping[str, Any],
+        coordinator: HydraoDataUpdateCoordinator | None,
+    ) -> list[str]:
+        """Return the sorted list of device-setting categories explicitly
+        changed by the user (preserving any already-pending categories, and
+        clearing any category reverted back to the live device value)."""
+        raw_existing = existing_opts.get(CONF_PENDING_WRITES)
+        pending: set[str] = (
+            set(raw_existing) if isinstance(raw_existing, (list, tuple, set)) else set()
+        )
+        static = coordinator.static_data if coordinator else {}
+
+        if "soaping_duration" in submitted:
+            live_soaping = static.get(
+                "soaping_duration", existing_opts.get("soaping_duration")
+            )
+            if live_soaping is None or int(submitted["soaping_duration"]) != int(
+                live_soaping
+            ):
+                pending.add(PENDING_WRITE_SOAPING)
+            else:
+                pending.discard(PENDING_WRITE_SOAPING)
+
+        if all(k in submitted for k in THRESHOLD_KEYS):
+            sub_thresholds = [int(submitted[k]) for k in THRESHOLD_KEYS]
+            live_thresholds = static.get("thresholds")
+            if live_thresholds is None and all(
+                k in existing_opts for k in THRESHOLD_KEYS
+            ):
+                live_thresholds = [int(existing_opts[k]) for k in THRESHOLD_KEYS]
+            if live_thresholds is None or sub_thresholds != list(live_thresholds):
+                pending.add(PENDING_WRITE_THRESHOLDS)
+            else:
+                pending.discard(PENDING_WRITE_THRESHOLDS)
+
+        color_keys = tuple(f"threshold_{i}_color" for i in range(1, 5))
+        if all(k in submitted for k in color_keys):
+            sub_colors = [tuple(int(c) for c in submitted[k]) for k in color_keys]
+            live_colors = static.get("colors")
+            if live_colors is None and all(k in existing_opts for k in color_keys):
+                live_colors = [
+                    tuple(int(c) for c in existing_opts[k]) for k in color_keys
+                ]
+            if live_colors is None or sub_colors != [tuple(c) for c in live_colors]:
+                pending.add(PENDING_WRITE_COLORS)
+            else:
+                pending.discard(PENDING_WRITE_COLORS)
+
+        return sorted(pending)
 
     @staticmethod
     def _threshold_field(

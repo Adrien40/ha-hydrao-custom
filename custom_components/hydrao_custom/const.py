@@ -35,6 +35,14 @@ DEFAULT_SOAPING_DURATION = 180
 MIN_SOAPING_DURATION = 10
 MAX_SOAPING_DURATION = 600
 
+# Explicit list of hardware settings the user asked to write to the device
+# (stored in entry.options so pending writes survive restarts, while settings
+# changed outside Home Assistant are never overwritten).
+CONF_PENDING_WRITES = "pending_writes"
+PENDING_WRITE_THRESHOLDS = "thresholds"
+PENDING_WRITE_COLORS = "colors"
+PENDING_WRITE_SOAPING = "soaping_duration"
+
 # The device reports its shower duration as a little-endian uint16 counting
 # 1/50 s ticks. Everything inside the integration is expressed in seconds
 # (derived from integer tick differences); conversion to minutes, if wanted,

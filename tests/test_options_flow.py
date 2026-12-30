@@ -343,8 +343,53 @@ async def test_submit_saves_the_changes_and_keeps_other_options(hass):
         "threshold_2": 16,
         "threshold_3": 26,
         "threshold_4_color": [9, 9, 9],
+        "pending_writes": ["colors", "soaping_duration", "thresholds"],
     }
     assert "reset_to_defaults" not in result["data"]
+
+
+async def test_submit_unchanged_hardware_options_does_not_queue_pending_writes(hass):
+    entry = make_entry(options=dict(STORED_OPTIONS))
+    result = await open_form(hass, entry)
+
+    result = await submit(
+        hass,
+        result,
+        comfort={"min_temp_threshold": 36.0},
+    )
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert "pending_writes" not in result["data"]
+
+
+async def test_submit_reverting_pending_values_clears_pending_writes(hass):
+    from unittest.mock import MagicMock
+
+    entry = make_entry(
+        options={
+            **STORED_OPTIONS,
+            "soaping_duration": 240,
+            "pending_writes": ["colors", "soaping_duration", "thresholds"],
+        }
+    )
+    coordinator = MagicMock()
+    coordinator.min_temp_threshold = 33.0
+    coordinator.auto_sync_at_comfort = False
+    coordinator.pending_thresholds = None
+    coordinator.pending_colors = None
+    coordinator.pending_soaping_duration = None
+    coordinator.static_data = {
+        "soaping_duration": STORED_OPTIONS["soaping_duration"],
+        "thresholds": [STORED_OPTIONS[f"threshold_{i}"] for i in range(1, 5)],
+        "colors": [tuple(STORED_OPTIONS[f"threshold_{i}_color"]) for i in range(1, 5)],
+    }
+    entry.runtime_data = coordinator
+    result = await open_form(hass, entry)
+
+    result = await submit(hass, result)
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert "pending_writes" not in result["data"]
 
 
 async def test_submit_on_a_device_not_read_yet_saves_only_what_is_editable(hass):
@@ -401,6 +446,7 @@ async def test_reset_restores_factory_values_but_keeps_comfort_settings(hass):
         "soaping_duration": 180,
         **DEFAULT_THRESHOLDS,
         **DEFAULT_COLORS,
+        "pending_writes": ["colors", "soaping_duration", "thresholds"],
     }
 
 

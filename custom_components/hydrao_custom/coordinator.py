@@ -52,6 +52,7 @@ from .const import (
     CHAR_TEMPERATURE_RAW,
     CHAR_UNIQUE_ID,
     CHAR_VOLUME_AND_DURATION,
+    CONF_PENDING_WRITES,
     DEFAULT_MIN_TEMP_THRESHOLD,
     DEFAULT_SOAPING_DURATION,
     DOMAIN,
@@ -63,6 +64,9 @@ from .const import (
     MAX_WATER_TEMP,
     MIN_THRESHOLD_VALUE,
     MIN_WATER_TEMP,
+    PENDING_WRITE_COLORS,
+    PENDING_WRITE_SOAPING,
+    PENDING_WRITE_THRESHOLDS,
     STORAGE_SAVE_DELAY,
     STORAGE_VERSION,
     TEMPERATURE_RAW_UNITS_PER_DEGREE,
@@ -175,21 +179,39 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._last_processed_options = dict(opts) if entry.options else {}
 
+        raw_pending = opts.get(CONF_PENDING_WRITES)
+        pending_keys: set[str] = (
+            set(raw_pending) if isinstance(raw_pending, (list, tuple, set)) else set()
+        )
+
         if "soaping_duration" in opts:
-            self.static_data["soaping_duration"] = clamp_soaping_duration(
-                int(opts["soaping_duration"])
-            )
+            soaping_val = clamp_soaping_duration(int(opts["soaping_duration"]))
+            if PENDING_WRITE_SOAPING in pending_keys:
+                self.pending_soaping_duration = soaping_val
+            else:
+                self.static_data["soaping_duration"] = soaping_val
 
         # Only trust the stored thresholds / colors when all four are there:
         # a partial set must not stop the integration from loading. Whatever
         # is missing is read from the device on the first connection.
         threshold_keys = [f"threshold_{i}" for i in range(1, 5)]
         if all(key in opts for key in threshold_keys):
-            self.static_data["thresholds"] = [int(opts[key]) for key in threshold_keys]
+            thresh_vals = [int(opts[key]) for key in threshold_keys]
+            if PENDING_WRITE_THRESHOLDS in pending_keys:
+                self.pending_thresholds = thresh_vals
+            else:
+                self.static_data["thresholds"] = thresh_vals
 
         color_keys = [f"threshold_{i}_color" for i in range(1, 5)]
         if all(key in opts for key in color_keys):
-            self.static_data["colors"] = [tuple(opts[key]) for key in color_keys]
+            color_vals = [
+                (int(opts[key][0]), int(opts[key][1]), int(opts[key][2]))
+                for key in color_keys
+            ]
+            if PENDING_WRITE_COLORS in pending_keys:
+                self.pending_colors = color_vals
+            else:
+                self.static_data["colors"] = color_vals
 
         self.last_seen_time = 0.0
         self.force_reset_flag = False
@@ -354,14 +376,19 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.async_update_listeners()
 
     def _queue_pending_writes_from_options(self, options: Mapping[str, Any]) -> None:
-        """Compare the device's known config against `options` and queue
-        whatever differs for the next write. Called both when options
-        actually change (async_update_options) and after every fresh
-        reconnect, so a change queued while HA was cold (before any
-        device state was known) still gets picked up once the real
-        device state becomes available again — even across restarts.
+        """Queue pending BLE writes only for settings explicitly marked in
+        `options[CONF_PENDING_WRITES]` (set by the Options form or factory
+        reset). Settings not in `CONF_PENDING_WRITES` are left to the device,
+        so changes made outside Home Assistant (e.g. in the Hydrao app) or
+        out-of-range soaping durations read from the device are never
+        overwritten on reconnect.
         """
-        if "soaping_duration" in options:
+        raw_pending = options.get(CONF_PENDING_WRITES)
+        pending_keys: set[str] = (
+            set(raw_pending) if isinstance(raw_pending, (list, tuple, set)) else set()
+        )
+
+        if PENDING_WRITE_SOAPING in pending_keys and "soaping_duration" in options:
             live_soaping = self.static_data.get("soaping_duration")
             requested_soaping = int(options["soaping_duration"])
             new_soaping = clamp_soaping_duration(requested_soaping)
@@ -375,58 +402,87 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.pending_soaping_duration = new_soaping
             else:
                 self.pending_soaping_duration = None
+        else:
+            self.pending_soaping_duration = None
 
-        live_thresholds = self.static_data.get("thresholds")
-        live_colors = self.static_data.get("colors")
+        if PENDING_WRITE_THRESHOLDS in pending_keys:
+            live_thresholds = self.static_data.get("thresholds")
+            new_thresh: list[int] = []
+            for i in range(4):
+                key = f"threshold_{i + 1}"
+                if key in options:
+                    new_thresh.append(int(options[key]))
+                elif live_thresholds is not None:
+                    new_thresh.append(live_thresholds[i])
+                else:
+                    break
 
-        new_thresh = []
-        new_colors = []
-        for i in range(4):
-            key = f"threshold_{i + 1}"
-            color_key = f"threshold_{i + 1}_color"
-
-            if key in options:
-                new_thresh.append(int(options[key]))
-            elif live_thresholds is not None:
-                new_thresh.append(live_thresholds[i])
+            if len(new_thresh) < 4:
+                self.pending_thresholds = None
+            elif not thresholds_strictly_increasing(new_thresh):
+                _LOGGER.warning(
+                    "Refusing to sync thresholds %s to the device: they must "
+                    "be strictly increasing (Threshold 1 < 2 < 3 < 4).",
+                    new_thresh,
+                )
+                self.pending_thresholds = None
+            elif not thresholds_fit_in_byte(new_thresh):
+                _LOGGER.warning(
+                    "Refusing to sync thresholds %s to the device: each one must "
+                    "be between %d and %d.",
+                    new_thresh,
+                    MIN_THRESHOLD_VALUE,
+                    MAX_THRESHOLD_VALUE,
+                )
+                self.pending_thresholds = None
+            elif live_thresholds is None or live_thresholds != new_thresh:
+                self.pending_thresholds = new_thresh
             else:
-                # Never connected since HA started, and this key wasn't
-                # submitted either: nothing to queue, nothing to compare
-                # against. Bail out entirely rather than build a partial
-                # array.
-                return
-
-            if color_key in options:
-                r, g, b = options[color_key]
-                new_colors.append((int(r), int(g), int(b)))
-            elif live_colors is not None:
-                new_colors.append(tuple(live_colors[i]))
-            else:
-                return
-
-        if not thresholds_strictly_increasing(new_thresh):
-            _LOGGER.warning(
-                "Refusing to sync thresholds %s to the device: they must "
-                "be strictly increasing (Threshold 1 < 2 < 3 < 4).",
-                new_thresh,
-            )
-        elif not thresholds_fit_in_byte(new_thresh):
-            _LOGGER.warning(
-                "Refusing to sync thresholds %s to the device: each one must "
-                "be between %d and %d.",
-                new_thresh,
-                MIN_THRESHOLD_VALUE,
-                MAX_THRESHOLD_VALUE,
-            )
-        elif live_thresholds is None or live_thresholds != new_thresh:
-            self.pending_thresholds = new_thresh
+                self.pending_thresholds = None
         else:
             self.pending_thresholds = None
 
-        if live_colors is None or live_colors != new_colors:
-            self.pending_colors = new_colors
+        if PENDING_WRITE_COLORS in pending_keys:
+            live_colors = self.static_data.get("colors")
+            new_colors: list[tuple[int, int, int]] = []
+            for i in range(4):
+                color_key = f"threshold_{i + 1}_color"
+                if color_key in options:
+                    r, g, b = options[color_key]
+                    new_colors.append((int(r), int(g), int(b)))
+                elif live_colors is not None:
+                    r, g, b = live_colors[i]
+                    new_colors.append((int(r), int(g), int(b)))
+                else:
+                    break
+
+            if len(new_colors) < 4:
+                self.pending_colors = None
+            elif live_colors is None or live_colors != new_colors:
+                self.pending_colors = new_colors
+            else:
+                self.pending_colors = None
         else:
             self.pending_colors = None
+
+    def _clear_pending_writes_in_options(self, *keys: str) -> None:
+        """Remove completed pending-write categories from entry.options so
+        they are not re-sent after a restart."""
+        raw_pending = self.config_entry.options.get(CONF_PENDING_WRITES)
+        if not isinstance(raw_pending, (list, tuple, set)):
+            return
+        remaining = sorted(set(raw_pending) - set(keys))
+        if remaining == list(raw_pending):
+            return
+        new_options = dict(self.config_entry.options)
+        if remaining:
+            new_options[CONF_PENDING_WRITES] = remaining
+        else:
+            new_options.pop(CONF_PENDING_WRITES, None)
+        self._last_processed_options = dict(new_options)
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, options=new_options
+        )
 
     def _sync_device_config_to_ha_options(self) -> None:
         new_options = dict(self.config_entry.options)
@@ -699,14 +755,19 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 client, thresholds_to_write, colors_to_write
             )
             if success:
+                cleared: list[str] = []
                 if thresholds_to_write:
                     self.static_data["thresholds"] = list(thresholds_to_write)
                     if self.pending_thresholds == thresholds_to_write:
                         self.pending_thresholds = None
+                        cleared.append(PENDING_WRITE_THRESHOLDS)
                 if colors_to_write:
                     self.static_data["colors"] = list(colors_to_write)
                     if self.pending_colors == colors_to_write:
                         self.pending_colors = None
+                        cleared.append(PENDING_WRITE_COLORS)
+                if cleared:
+                    self._clear_pending_writes_in_options(*cleared)
             else:
                 self.set_bt_status(BT_STATUS_ERROR)
                 return False
@@ -717,6 +778,7 @@ class HydraoDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.static_data["soaping_duration"] = soaping_to_write
                 if self.pending_soaping_duration == soaping_to_write:
                     self.pending_soaping_duration = None
+                    self._clear_pending_writes_in_options(PENDING_WRITE_SOAPING)
             else:
                 self.set_bt_status(BT_STATUS_ERROR)
                 return False
